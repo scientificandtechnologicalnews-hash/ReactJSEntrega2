@@ -1,20 +1,20 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 
-// 1. DIFICULTADES CONFIGURABLES
+// 1. CONFIGURACIÓN DE DIFICULTADES
 const DIFICULTADES = {
   facil: { filas: 8, columnas: 8, minas: 10 },
   medio: { filas: 12, columnas: 12, minas: 22 },
   dificil: { filas: 16, columnas: 16, minas: 40 }
 }
 
-// 2. MATRIZ DE DIRECCIONES (8 VECINOS)
+// 2. MATRIZ DE DIRECCIONES (8 VECINOS ADYACENTES)
 const DIRECCIONES = [
   [-1, -1], [-1, 0], [-1, 1],
-  [0, -1],           [6],
-  [1, -1],  [6]
+  [ 0, -1],          [ 0, 1],
+  [ 1, -1], [ 1, 0], [ 1, 1]
 ]
 
-// 3. FUNCIÓN PURA DE GENERACIÓN DEL TABLERO
+// 3. FUNCIÓN PURA: GENERACIÓN INICIAL DEL TABLERO
 const crearTableroInicial = (filas, columnas, minas) => {
   const tablero = []
   for (let f = 0; f < filas; f++) {
@@ -66,22 +66,58 @@ export const Buscaminas = () => {
   const [nivel, setNivel] = useState('facil')
   const { filas, columnas, minas } = DIFICULTADES[nivel]
 
-  // Lazy Initialization: solo ejecuta la función 1 vez al montar
+  // Estado del tablero con Inicialización Perezosa
   const [tablero, setTablero] = useState(() =>
     crearTableroInicial(filas, columnas, minas)
   )
 
-  // Estado para el control de flujo: 'jugando', 'ganado', 'perdido'
-  const [estadoJuego, setEstadoJuego] = useState('jugando')
+  // Estados del flujo del juego
+  const [estadoJuego, setEstadoJuego] = useState('jugando') // 'jugando', 'ganado', 'perdido'
+  const [tiempo, setTiempo] = useState(0)
 
+  // Inicialización perezosa de localStorage para el récord inicial
+  const [mejorTiempo, setMejorTiempo] = useState(() => {
+    const guardado = window.localStorage.getItem(`mejorTiempo_buscaminas_${nivel}`)
+    return guardado ? parseInt(guardado, 10) : null
+  })
+
+  // 4. ÚNICO EFECTO: TEMPORIZADOR CON CLEANUP
+  // Sincroniza únicamente la cuenta de segundos en tiempo real [1, 4].
+  useEffect(() => {
+    let intervalo = null
+
+    if (estadoJuego === 'jugando') {
+      intervalo = setInterval(() => {
+        setTiempo((prev) => prev + 1)
+      }, 1000)
+    } else {
+      clearInterval(intervalo)
+    }
+
+    return () => clearInterval(intervalo)
+  }, [estadoJuego])
+
+  // 5. CÁLCULO DERIVADO DE MINAS Y BANDERAS RESTANTES
+  const banderasColocadas = tablero.reduce(
+    (accFila, fila) => accFila + fila.filter((celda) => celda.bandera).length,
+    0
+  )
+  const minasRestantes = minas - banderasColocadas
+
+  // Cambiar nivel o reiniciar la partida
   const manejarCambioDificultad = (nuevaDificultad) => {
     setNivel(nuevaDificultad)
     const config = DIFICULTADES[nuevaDificultad]
     setTablero(crearTableroInicial(config.filas, config.columnas, config.minas))
     setEstadoJuego('jugando')
+    setTiempo(0)
+
+    // Cargar récord guardado correspondiente al nuevo nivel seleccionado [5]
+    const recordGuardado = window.localStorage.getItem(`mejorTiempo_buscaminas_${nuevaDificultad}`)
+    setMejorTiempo(recordGuardado ? parseInt(recordGuardado, 10) : null)
   }
 
-  // ALGORITMO RECURSIVO (Flood Fill) para despejar casillas vacías automáticamente
+  // Algoritmo recursivo de expansión (Flood Fill)
   const revelarRecursivo = (matriz, f, c) => {
     if (
       f < 0 || f >= filas ||
@@ -101,6 +137,7 @@ export const Buscaminas = () => {
     }
   }
 
+  // Comprobar condición de victoria
   const comprobarVictoria = (matriz) => {
     for (let f = 0; f < filas; f++) {
       for (let c = 0; c < columnas; c++) {
@@ -113,16 +150,17 @@ export const Buscaminas = () => {
     return true
   }
 
+  // 6. MANEJADOR DE CLIC IZQUIERDO (EVENT HANDLER)
   const manejarClicIzquierdo = (f, c) => {
     if (estadoJuego !== 'jugando' || tablero[f][c].revelada || tablero[f][c].bandera) {
       return
     }
 
-    // Clonación inmutable de matriz 2D
     const nuevoTablero = tablero.map((fila) =>
       fila.map((celda) => ({ ...celda }))
     )
 
+    // Si hace clic en mina -> Game Over
     if (nuevoTablero[f][c].esMina) {
       nuevoTablero.forEach((fila) =>
         fila.forEach((celda) => {
@@ -134,17 +172,29 @@ export const Buscaminas = () => {
       return
     }
 
+    // Revelar casilla
     revelarRecursivo(nuevoTablero, f, c)
 
+    // C. COMPROBAR VICTORIA Y ACTUALIZAR RÉCORD EN EL EVENTO
     if (comprobarVictoria(nuevoTablero)) {
       setEstadoJuego('ganado')
+
+      // Al ganar, comprobamos y guardamos el mejor tiempo directamente aquí
+      const recordActual = window.localStorage.getItem(`mejorTiempo_buscaminas_${nivel}`)
+      const recordNum = recordActual ? parseInt(recordActual, 10) : null
+
+      if (recordNum === null || tiempo < recordNum) {
+        window.localStorage.setItem(`mejorTiempo_buscaminas_${nivel}`, tiempo.toString())
+        setMejorTiempo(tiempo)
+      }
     }
 
     setTablero(nuevoTablero)
   }
 
+  // Manejador de clic derecho (Bandera)
   const manejarClicDerecho = (e, f, c) => {
-    e.preventDefault() // Cancela el menú secundario contextual del navegador
+    e.preventDefault()
 
     if (estadoJuego !== 'jugando' || tablero[f][c].revelada) {
       return
@@ -162,19 +212,40 @@ export const Buscaminas = () => {
     <div style={{ padding: '20px', textAlign: 'center', fontFamily: 'sans-serif' }}>
       <h1>💣 Buscaminas React</h1>
 
+      {/* Selector de Nivel */}
       <div style={{ marginBottom: '15px', display: 'flex', gap: '10px', justifyContent: 'center' }}>
         <button onClick={() => manejarCambioDificultad('facil')}>Fácil (8x8)</button>
         <button onClick={() => manejarCambioDificultad('medio')}>Medio (12x12)</button>
         <button onClick={() => manejarCambioDificultad('dificil')}>Difícil (16x16)</button>
       </div>
 
+      {/* Panel Informativo */}
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-around',
+          maxWidth: '400px',
+          margin: '0 auto 15px auto',
+          padding: '10px',
+          backgroundColor: '#f0f0f0',
+          borderRadius: '8px',
+          fontWeight: 'bold'
+        }}
+      >
+        <span>💣 Minas Restantes: {minasRestantes}</span>
+        <span>⏱️ Tiempo: {tiempo}s</span>
+        <span>🏆 Récord: {mejorTiempo !== null ? `${mejorTiempo}s` : '---'}</span>
+      </div>
+
+      {/* Mensajes de Resultado */}
       {estadoJuego === 'perdido' && (
-        <h2 style={{ color: 'red' }}>💥 ¡Game Over! Has detonado una mina.</h2>
+        <h2 style={{ color: '#e74c3c' }}>💥 ¡Game Over! Has detonado una mina.</h2>
       )}
       {estadoJuego === 'ganado' && (
-        <h2 style={{ color: 'green' }}>🎉 ¡Enhorabuena! Has despejado el tablero.</h2>
+        <h2 style={{ color: '#2ecc71' }}>🎉 ¡Felicidades! Has completado el juego en {tiempo} segundos.</h2>
       )}
 
+      {/* Cuadrícula del Tablero */}
       <div
         style={{
           display: 'grid',
@@ -224,7 +295,7 @@ export const Buscaminas = () => {
         )}
       </div>
 
-      <div style={{ marginTop: '15px' }}>
+      <div style={{ marginTop: '20px' }}>
         <button onClick={() => manejarCambioDificultad(nivel)}>Reiniciar Partida</button>
       </div>
     </div>
