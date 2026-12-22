@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react'
 
 // 1. CONFIGURACIÓN DE DIFICULTADES
+// POR QUE: Permite cumplir con la personalizacion requerida de filas, columnas y minas.
+// Organizandolo de forma clara para el usuario.
 const DIFICULTADES = {
   facil: { filas: 8, columnas: 8, minas: 10 },
   medio: { filas: 12, columnas: 12, minas: 22 },
@@ -8,13 +10,18 @@ const DIFICULTADES = {
 }
 
 // 2. MATRIZ DE DIRECCIONES (8 VECINOS ADYACENTES)
+// Calcular las mismas adyacentes para cada celda.
+// POR QUE:  Precalcula los numeros antes del juego evita tener que buscar vecinas 
+// en tiempo real cada vez que revela una casilla.
 const DIRECCIONES = [
   [-1, -1], [-1, 0], [-1, 1],
   [ 0, -1],          [ 0, 1],
   [ 1, -1], [ 1, 0], [ 1, 1]
 ]
 
-// 3. FUNCIÓN PURA: GENERACIÓN INICIAL DEL TABLERO
+// 3. FUNCIÓN PURA: GENERACIÓN INICIAL DEL TABLERO.
+// POR QUE: Al estar fuera del componente se ejecuta solo cuando iniciamos o reiniciamos
+// una partida, sin sobrecargar los ciclos de renderizado de React.
 const crearTableroInicial = (filas, columnas, minas) => {
   const tablero = []
   for (let f = 0; f < filas; f++) {
@@ -32,6 +39,9 @@ const crearTableroInicial = (filas, columnas, minas) => {
     tablero.push(fila)
   }
 
+  // Colocar las minas de forma aleatoria unica.
+  // POR QUE: Un bucle while asegura que no se coloquen 2 minas en la misma posicion
+  // y que se cumpla la cantidad exacta de minas requeridas.
   let minasColocadas = 0
   while (minasColocadas < minas) {
     const fAleatoria = Math.floor(Math.random() * filas)
@@ -43,6 +53,7 @@ const crearTableroInicial = (filas, columnas, minas) => {
     }
   }
 
+  // 2. MATRIZ DE DIRECCIONES (8 VECINOS ADYACENTES) Bis del 2.
   for (let f = 0; f < filas; f++) {
     for (let c = 0; c < columnas; c++) {
       if (tablero[f][c].esMina) continue
@@ -63,6 +74,8 @@ const crearTableroInicial = (filas, columnas, minas) => {
 }
 
 export const Buscaminas = () => {
+  // ESTADOS PRINCIPALES DEL JUEGO.
+  // POR QUE:  Usamos el nivel de dificultad actual como estado para recalcular el tablero.
   const [nivel, setNivel] = useState('facil')
   const { filas, columnas, minas } = DIFICULTADES[nivel]
 
