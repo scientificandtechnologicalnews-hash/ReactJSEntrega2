@@ -3,5 +3,9 @@ import { defineConfig } from 'vite'
 
 // https://vite.dev/config/
 export default defineConfig({
+  base: '/ReactJSEntrega2/',
+  build: {
+    outDir: 'docs',
+  },
   plugins: [react()],
 })
